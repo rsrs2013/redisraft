@@ -338,7 +338,12 @@ static void handleReadOnlyCommand(void *arg, int can_read)
         goto exit;
     }
 
-    RaftExecuteCommandArray(&redis_raft, req, &req->r.redis.cmds);
+    // Get the current term from the Raft library
+    //raft_term_t current_term = raft_get_current_term(rr->raft);
+    raft_term_t current_term = raft_get_current_term(redis_raft.raft);
+    raft_index_t last_applied_index = raft_get_last_applied_idx(redis_raft.raft);
+
+    RaftExecuteCommandArray(&redis_raft, req, &req->r.redis.cmds, current_term, last_applied_index);
 
 exit:
     RaftReqFree(req);
@@ -749,7 +754,10 @@ static void handleRedisCommandAppend(RedisRaftCtx *rr,
     if (cmd_flags & CMD_SPEC_READONLY && !(cmd_flags & CMD_SPEC_WRITE)) {
         if (!rr->config.quorum_reads) {
             RaftReq req = {.ctx = ctx};
-            RaftExecuteCommandArray(rr, &req, cmds);
+
+            // Get the last applied index (the "version" of the data being read)
+            raft_index_t last_applied = raft_get_last_applied_idx(rr->raft);
+            RaftExecuteCommandArray(rr, &req, cmds,term, last_applied);
             return;
         }
 

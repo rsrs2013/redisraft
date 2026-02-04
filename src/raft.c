@@ -371,7 +371,9 @@ void handleUnblock(RedisModuleCtx *ctx, RedisModuleCallReply *reply, void *priva
  */
 RedisModuleCallReply *RaftExecuteCommandArray(RedisRaftCtx *rr,
                                               RaftReq *req,
-                                              RaftRedisCommandArray *cmds)
+                                              RaftRedisCommandArray *cmds,
+                                              raft_term_t term_hint,
+                                              raft_index_t index_hint)
 {
     RedisModuleCallReply *reply = NULL;
     RedisModuleUser *user = NULL;
@@ -451,7 +453,12 @@ RedisModuleCallReply *RaftExecuteCommandArray(RedisRaftCtx *rr,
         if (RedisModule_CallReplyType(reply) != REDISMODULE_REPLY_PROMISE) {
             /* reply to client if we didn't block */
             if (req) {
-                RedisModule_ReplyWithCallReply(req->ctx, reply);
+                //RedisModule_ReplyWithCallReply(req->ctx, reply);
+                // MODIFIED CODE (Example: Return a 2-element array [Reply, Term]):
+                RedisModule_ReplyWithArray(req->ctx, 3);
+                RedisModule_ReplyWithCallReply(req->ctx, reply); // The SET "OK"
+                RedisModule_ReplyWithLongLong(req->ctx, term_hint); // The Term Hint
+                RedisModule_ReplyWithLongLong(req->ctx, index_hint);  // Item 3 (from raft_idx)
             }
 
             /* only free non reply on non blocked commands */
@@ -714,8 +721,9 @@ static void executeLogEntry(RedisRaftCtx *rr, raft_entry_t *entry, raft_index_t 
         tmp.client_id = entry->session;
         cmds = &tmp;
     }
-
-    RedisModuleCallReply *reply = RaftExecuteCommandArray(rr, req, cmds);
+    // entry->term IS THE HINT YOU WANT
+    raft_term_t current_op_term = entry->term;
+    RedisModuleCallReply *reply = RaftExecuteCommandArray(rr, req, cmds, current_op_term, entry_idx);
 
     if (reply == NULL) {
         /* setup for req/non req nodes needs to mirror teardown below */

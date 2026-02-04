@@ -130,7 +130,8 @@ void blockedCommandsLoad(RedisModuleIO *rdb)
         if (RaftRedisCommandArrayDeserialize(&tmp, data, data_len) != RR_OK) {
             PANIC("Invalid Raft entry");
         }
-        RedisModuleCallReply *reply = RaftExecuteCommandArray(rr, NULL, &tmp);
+        raft_term_t current_term = raft_get_current_term(rr->raft);
+        RedisModuleCallReply *reply = RaftExecuteCommandArray(rr, NULL, &tmp, current_term, idx);
         RedisModule_Assert(reply != NULL);
         RedisModule_Assert(RedisModule_CallReplyType(reply) == REDISMODULE_REPLY_PROMISE);
 
